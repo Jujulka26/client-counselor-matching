@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import google.generativeai as genai
 
 def show_chatbot_page():
@@ -75,70 +76,201 @@ def show_chatbot_page():
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-    # Scrolling Suggestion Pills (Only show on first message to help the user)
+    # Scrolling Suggestion Pills — injected into the parent document so they
+    # sit directly above the chat input box and span its exact width.
+    # They are single-use: clicking any pill fills + submits the input then
+    # removes the strip. Streamlit also stops rendering this block once
+    # messages > 1, so they never reappear.
     if len(st.session_state.messages) == 1:
-        st.markdown(
+        components.html(
             """
-            <style>
-            .suggestions-wrapper {
-                position: fixed;
-                bottom: 130px; /* Increased to hover cleanly above Streamlit's white chat container */
-                left: 50%;
-                transform: translateX(-50%);
-                width: 100%;
-                max-width: 730px; /* Streamlit standard chat width */
-                overflow: hidden;
-                z-index: 999999;
-                pointer-events: none; /* Let users click through to chat history */
-                -webkit-mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
-                mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
-            }
-            .suggestions-track {
-                display: flex;
-                gap: 14px;
-                width: max-content;
-                animation: scroll-left 30s linear infinite;
-            }
-            .suggestion-pill {
-                background: #FFFFFF;
-                border: 1px solid #E9E1FF;
-                border-radius: 20px;
-                padding: 10px 18px;
-                font-size: 14px;
-                color: #5A5A6E;
-                white-space: nowrap;
-                box-shadow: 0 4px 12px rgba(124,58,237,0.06);
-            }
-            @keyframes scroll-left {
-                0% { transform: translateX(0); }
-                100% { transform: translateX(-50%); }
-            }
-            /* Media query for smaller displays */
-            @media (max-width: 768px) {
-                .suggestions-wrapper { bottom: 110px; }
-            }
-            </style>
-            
-            <div class="suggestions-wrapper">
-                <div class="suggestions-track">
-                    <!-- First Set -->
-                    <div class="suggestion-pill">I feel overwhelmed with work... 😔</div>
-                    <div class="suggestion-pill">How do I choose the right counselor? 🔍</div>
-                    <div class="suggestion-pill">Can we talk about relationship issues? 💔</div>
-                    <div class="suggestion-pill">What happens during an assessment? 📝</div>
-                    <div class="suggestion-pill">I want to develop a positive mindset ✨</div>
-                    <div class="suggestion-pill">How does the matching process work? 🤝</div>
-                    <!-- Second Set (Duplicate for seamless CSS loop) -->
-                    <div class="suggestion-pill">I feel overwhelmed with work... 😔</div>
-                    <div class="suggestion-pill">How do I choose the right counselor? 🔍</div>
-                    <div class="suggestion-pill">Can we talk about relationship issues? 💔</div>
-                    <div class="suggestion-pill">What happens during an assessment? 📝</div>
-                    <div class="suggestion-pill">I want to develop a positive mindset ✨</div>
-                    <div class="suggestion-pill">How does the matching process work? 🤝</div>
-                </div>
-            </div>
+            <script>
+            (function() {
+                var doc = window.parent.document;
+                var win = window.parent;
+
+                // Clean up any leftover strip AND prior watcher from a previous render
+                ['sugg-wrap', 'sugg-style', 'sugg-watcher'].forEach(function(id) {
+                    var el = doc.getElementById(id);
+                    if (el) el.remove();
+                });
+                if (win.__suggWatcher) {
+                    win.clearInterval(win.__suggWatcher);
+                    win.__suggWatcher = null;
+                }
+
+                var pills = [
+                    'I feel overwhelmed with work... 😔',
+                    'How do I choose the right counselor? 🔍',
+                    'Can we talk about relationship issues? 💔',
+                    'What happens during an assessment? 📝',
+                    'I want to develop a positive mindset ✨',
+                    'How does the matching process work? 🤝'
+                ];
+
+                function findChatBox() {
+                    return doc.querySelector('[data-testid="stChatInputContainer"]')
+                        || doc.querySelector('[data-testid="stChatInput"]')
+                        || doc.querySelector('[data-testid="stBottomBlockContainer"]')
+                        || doc.querySelector('div[class*="stChatInput"]');
+                }
+
+                function build() {
+                    // Match the chat input box width; fall back to a safe fixed position
+                    var chatBox = findChatBox();
+                    var rect = chatBox ? chatBox.getBoundingClientRect() : null;
+                    var leftPx   = rect ? rect.left  : 390;
+                    var widthPx  = rect && rect.width > 100 ? rect.width : 850;
+                    var bottomPx = 140;
+
+                    var style = doc.createElement('style');
+                    style.id = 'sugg-style';
+                    style.textContent =
+                        '#sugg-wrap{' +
+                            'position:fixed;' +
+                            'bottom:' + bottomPx + 'px;' +
+                            'left:' + leftPx + 'px;' +
+                            'width:' + widthPx + 'px;' +
+                            'overflow:hidden;' +
+                            'z-index:999999;' +
+                            'pointer-events:none;' +
+                            '-webkit-mask-image:linear-gradient(to right,transparent 0%,black 7%,black 93%,transparent 100%);' +
+                            'mask-image:linear-gradient(to right,transparent 0%,black 7%,black 93%,transparent 100%);' +
+                        '}' +
+                        '#sugg-track{' +
+                            'display:flex;gap:12px;' +
+                            'width:max-content;' +
+                            'animation:sugg-scroll 30s linear infinite;' +
+                            'padding:8px 0;' +
+                        '}' +
+                        '.sugg-pill{' +
+                            'background:#FFFFFF;' +
+                            'border:1px solid #E9E1FF;' +
+                            'border-radius:20px;' +
+                            'padding:9px 18px;' +
+                            'font-size:13px;' +
+                            'font-family:DM Sans,sans-serif;' +
+                            'color:#5A5A6E;' +
+                            'white-space:nowrap;' +
+                            'box-shadow:0 2px 8px rgba(124,58,237,0.08);' +
+                            'cursor:pointer;' +
+                            'pointer-events:auto;' +
+                            'transition:background 0.18s,border-color 0.18s,color 0.18s;' +
+                            'user-select:none;' +
+                        '}' +
+                        '.sugg-pill:hover{' +
+                            'background:#F3F0FF;' +
+                            'border-color:#8B5CF6;' +
+                            'color:#6D28D9;' +
+                        '}' +
+                        '@keyframes sugg-scroll{' +
+                            '0%{transform:translateX(0);}' +
+                            '100%{transform:translateX(-50%);}' +
+                        '}';
+                    doc.head.appendChild(style);
+
+                    var wrap = doc.createElement('div');
+                    wrap.id = 'sugg-wrap';
+                    var track = doc.createElement('div');
+                    track.id = 'sugg-track';
+
+                    // Duplicate pills for a seamless infinite scroll loop
+                    pills.concat(pills).forEach(function(text) {
+                        var pill = doc.createElement('div');
+                        pill.className = 'sugg-pill';
+                        pill.textContent = text;
+                        pill.addEventListener('click', function() {
+                            // Discard the strip immediately
+                            wrap.remove();
+                            style.remove();
+
+                            // Fill the chat input using React's native value setter
+                            var ta = doc.querySelector('textarea[data-testid="stChatInputTextArea"]');
+                            if (!ta) return;
+                            var setter = Object.getOwnPropertyDescriptor(
+                                window.parent.HTMLTextAreaElement.prototype, 'value'
+                            ).set;
+                            setter.call(ta, text);
+                            ta.dispatchEvent(new Event('input', { bubbles: true }));
+
+                            // Click send after React processes the new value
+                            setTimeout(function() {
+                                var btn = doc.querySelector('button[data-testid="stChatInputSubmitButton"]');
+                                if (btn) btn.click();
+                            }, 80);
+                        });
+                        track.appendChild(pill);
+                    });
+
+                    wrap.appendChild(track);
+                    doc.body.appendChild(wrap);
+
+                    // Discard pills for any reason (pill click, manual send, navigation)
+                    function dismiss() {
+                        wrap.remove();
+                        style.remove();
+                        if (win.__suggWatcher) {
+                            win.clearInterval(win.__suggWatcher);
+                            win.__suggWatcher = null;
+                        }
+                    }
+
+                    // Dismiss when user sends manually via send button
+                    var sendBtn = doc.querySelector('button[data-testid="stChatInputSubmitButton"]');
+                    if (sendBtn) sendBtn.addEventListener('click', dismiss);
+
+                    // Dismiss when user presses Enter in the textarea
+                    var ta = doc.querySelector('textarea[data-testid="stChatInputTextArea"]');
+                    if (ta) {
+                        ta.addEventListener('keydown', function(e) {
+                            if (e.key === 'Enter' && !e.shiftKey) dismiss();
+                        });
+                    }
+
+                    // Dismiss when user navigates away (e.g. logout) — chat input leaves the DOM.
+                    // Inject the watcher as a <script> tag into parent document so it runs in
+                    // parent's own scope; closures defined in this iframe die when Streamlit
+                    // tears the iframe down on logout, leaving pills orphaned.
+                    var oldWatcher = doc.getElementById('sugg-watcher');
+                    if (oldWatcher) oldWatcher.remove();
+                    var watcher = doc.createElement('script');
+                    watcher.id = 'sugg-watcher';
+                    watcher.textContent =
+                        '(function(){' +
+                            'if(window.__suggWatcher){clearInterval(window.__suggWatcher);}' +
+                            'window.__suggWatcher=setInterval(function(){' +
+                                'var cb=document.querySelector(\\'[data-testid="stChatInputContainer"]\\')' +
+                                    '||document.querySelector(\\'[data-testid="stChatInput"]\\')' +
+                                    '||document.querySelector(\\'[data-testid="stBottomBlockContainer"]\\')' +
+                                    '||document.querySelector(\\'div[class*="stChatInput"]\\');' +
+                                'if(!cb){' +
+                                    'var w=document.getElementById("sugg-wrap");' +
+                                    'var s=document.getElementById("sugg-style");' +
+                                    'if(w)w.remove();if(s)s.remove();' +
+                                    'clearInterval(window.__suggWatcher);' +
+                                    'window.__suggWatcher=null;' +
+                                    'var self=document.getElementById("sugg-watcher");' +
+                                    'if(self)self.remove();' +
+                                '}' +
+                            '},100);' +
+                        '})();';
+                    doc.head.appendChild(watcher);
+                }
+
+                // Retry up to 10 times (3s total) until chat input is in DOM
+                var tries = 0;
+                function attempt() {
+                    if (findChatBox()) {
+                        build();
+                    } else if (tries++ < 10) {
+                        setTimeout(attempt, 300);
+                    }
+                }
+                attempt();
+            })();
+            </script>
             """,
-            unsafe_allow_html=True
+            height=1,
         )
 
     # Chat Input
