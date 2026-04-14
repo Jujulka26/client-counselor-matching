@@ -146,13 +146,52 @@ def inject_styles():
 
         /* ── Form card ────────────────────────────────────────────────── */
         .form-card {
-            background: #FFFFFF;
-            border-radius: 20px;
-            padding: 36px 40px;
+            background:
+                radial-gradient(1200px 300px at -10% -30%, rgba(139,92,246,0.08) 0%, transparent 60%),
+                radial-gradient(900px 260px at 110% 120%, rgba(109,40,217,0.06) 0%, transparent 55%),
+                #FFFFFF;
+            border-radius: 24px;
+            padding: 28px 36px 24px;
             border: 1px solid rgba(0,0,0,0.06);
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+            box-shadow: 0 12px 32px -16px rgba(31,31,60,0.10), 0 1px 3px rgba(0,0,0,0.03);
             margin-bottom: 24px;
         }
+
+        /* ── Step header (number chip + serif title) ──────────────────── */
+        .step-header {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 6px;
+        }
+        .step-chip {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%);
+            color: #FFFFFF;
+            font-family: 'DM Sans', sans-serif;
+            font-weight: 700;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(124,58,237,0.35);
+            flex-shrink: 0;
+        }
+        .step-title {
+            font-family: 'DM Serif Display', serif;
+            font-size: 24px;
+            color: #1A1A2E;
+            line-height: 1.2;
+        }
+        .step-copy {
+            font-size: 14px;
+            color: #5A5A6E;
+            margin: 4px 0 16px 48px;
+            line-height: 1.55;
+        }
+
         .section-label {
             font-size: 11px;
             font-weight: 600;
@@ -163,8 +202,20 @@ def inject_styles():
         }
         .section-divider {
             border: none;
-            border-top: 1px solid #F0EDE8;
-            margin: 28px 0;
+            border-top: 1px solid #E5E5E5;
+            margin: 0px 0 20px 0 !important; /* Balanced top and bottom spacing */
+            position: relative;
+            z-index: 10;
+        }
+        /* Tighten Streamlit's flex gap between stacked widgets on the matching page */
+        [data-testid="block-container"] [data-testid="stVerticalBlock"] {
+            gap: 0.5rem !important;
+        }
+        /* Kill internal bottom space on radio/number/select widgets */
+        [data-testid="stRadio"] > div,
+        [role="radiogroup"] {
+            margin-bottom: 0 !important;
+            padding-bottom: 0 !important;
         }
 
         /* ── Streamlit input overrides ────────────────────────────────── */
@@ -182,16 +233,26 @@ def inject_styles():
             border-color: #8B5CF6 !important;
             box-shadow: 0 0 0 3px rgba(139,92,246,0.1) !important;
         }
-        label[data-testid="stWidgetLabel"] p {
-            font-size: 15px !important;
+        label[data-testid="stWidgetLabel"] p,
+        label[data-testid="stWidgetLabel"] div,
+        label[data-testid="stWidgetLabel"] span {
+            font-size: 18px !important;
             font-weight: 600 !important;
             color: #1A1A2E !important;
             margin-bottom: 10px !important;
         }
 
+
         /* ── Radio pill buttons (main content only, not sidebar) ─────── */
-        [data-testid="block-container"] [data-baseweb="radio"] > div:first-child {
-            display: none !important;
+        [data-testid="block-container"] [data-baseweb="radio"] > div:first-child,
+        [data-testid="block-container"] [data-baseweb="radio"] input[type="radio"],
+        [data-testid="block-container"] [role="radiogroup"] > label > div:first-child {
+            position: absolute !important;
+            width: 1px !important;
+            height: 1px !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+            overflow: hidden !important;
         }
         [data-testid="block-container"] [data-baseweb="radio"] {
             padding: 9px 22px !important;
@@ -569,29 +630,77 @@ def modality_help_text(modality_options):
 
 def render_step_progress(step: int, total: int = 3):
     step_names = ["About You", "Your Needs", "Preferences"]
-    pct = int(step / total * 100)
-    dots = ""
+    nodes_html = ""
     for i, name in enumerate(step_names, 1):
         if i < step:
-            dot_color, text_color, weight = "#6D28D9", "#6D28D9", "500"
+            # Completed
+            circle_bg = "linear-gradient(135deg,#8B5CF6 0%,#6D28D9 100%)"
+            circle_color = "#FFFFFF"
+            circle_border = "none"
+            shadow = "0 4px 12px rgba(124,58,237,0.30)"
+            label_color = "#6D28D9"
+            weight = "600"
+            inner = "✓"
         elif i == step:
-            dot_color, text_color, weight = "#8B5CF6", "#8B5CF6", "700"
+            # Active
+            circle_bg = "linear-gradient(135deg,#8B5CF6 0%,#6D28D9 100%)"
+            circle_color = "#FFFFFF"
+            circle_border = "none"
+            shadow = "0 6px 16px rgba(124,58,237,0.40), 0 0 0 4px rgba(139,92,246,0.15)"
+            label_color = "#1A1A2E"
+            weight = "700"
+            inner = str(i)
         else:
-            dot_color, text_color, weight = "#DDD8D0", "#C0BAB4", "400"
-        dots += (
-            f'<div style="flex:1;display:flex;align-items:center;gap:6px;">'
-            f'<div style="width:7px;height:7px;border-radius:50%;background:{dot_color};flex-shrink:0;"></div>'
-            f'<span style="font-size:11px;color:{text_color};font-weight:{weight};">{name}</span>'
+            # Upcoming
+            circle_bg = "#FFFFFF"
+            circle_color = "#B0A9A0"
+            circle_border = "1.5px solid #E5E0D8"
+            shadow = "none"
+            label_color = "#B0A9A0"
+            weight = "500"
+            inner = str(i)
+
+        nodes_html += (
+            f'<div style="display:flex;flex-direction:column;align-items:center;gap:8px;z-index:2;background:transparent;">'
+            f'<div style="width:34px;height:34px;border-radius:50%;background:{circle_bg};color:{circle_color};'
+            f'border:{circle_border};display:flex;align-items:center;justify-content:center;'
+            f'font-family:\'DM Sans\',sans-serif;font-weight:700;font-size:13px;box-shadow:{shadow};'
+            f'transition:all 0.25s ease;">{inner}</div>'
+            f'<span style="font-size:11.5px;color:{label_color};font-weight:{weight};letter-spacing:0.02em;">{name}</span>'
             f'</div>'
         )
+
+    # Connecting line fill percentage — center of step 1 to center of current step
+    if total > 1:
+        fill_pct = max(0, min(100, int((step - 1) / (total - 1) * 100)))
+    else:
+        fill_pct = 0
+
     st.markdown(
         f"""
-        <div style="margin-bottom: 28px;">
-            <div style="background:#EDE8E3;border-radius:99px;height:5px;overflow:hidden;margin-bottom:10px;">
-                <div style="background:linear-gradient(90deg,#8B5CF6,#6D28D9);width:{pct}%;height:5px;border-radius:99px;"></div>
-            </div>
-            <div style="display:flex;">{dots}</div>
+        <div style="position:relative;padding:4px 8px 8px;margin-bottom:30px;">
+            <!-- Connecting track -->
+            <div style="position:absolute;left:calc(8px + 17px);right:calc(8px + 17px);top:calc(4px + 17px);
+                        height:2px;background:#EDE8E3;border-radius:2px;z-index:1;"></div>
+            <!-- Filled portion -->
+            <div style="position:absolute;left:calc(8px + 17px);top:calc(4px + 17px);width:calc((100% - 16px - 34px) * {fill_pct} / 100);
+                        height:2px;background:linear-gradient(90deg,#8B5CF6,#6D28D9);border-radius:2px;z-index:1;
+                        transition:width 0.35s ease;"></div>
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;position:relative;">{nodes_html}</div>
         </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_step_header(number: int, title: str, subtitle: str):
+    st.markdown(
+        f"""
+        <div class="step-header">
+            <div class="step-chip">{number}</div>
+            <div class="step-title">{title}</div>
+        </div>
+        <div class="step-copy">{subtitle}</div>
         """,
         unsafe_allow_html=True,
     )
@@ -875,6 +984,16 @@ def show_matching_page():
     if "quiz_step" not in st.session_state:
         st.session_state.quiz_step = 0
 
+    # Ensure all form variables are initialized so they persist across wizard steps
+    if "client_age" not in st.session_state: st.session_state.client_age = 25
+    if "client_gender" not in st.session_state: st.session_state.client_gender = sorted_options(df_ref["client_gender"])[0] if sorted_options(df_ref["client_gender"]) else ''
+    if "client_ethnicity" not in st.session_state: st.session_state.client_ethnicity = sorted_options(df_ref["client_ethnicity"])[0] if sorted_options(df_ref["client_ethnicity"]) else ''
+    if "client_issue" not in st.session_state: st.session_state.client_issue = sorted_options(df_ref["client_issue"])[0] if sorted_options(df_ref["client_issue"]) else ''
+    if "previous_exp" not in st.session_state: st.session_state.previous_exp = 0
+    if "preferred_modality" not in st.session_state: st.session_state.preferred_modality = sorted_options(df_ref["preferred_modality"])[0] if sorted_options(df_ref["preferred_modality"]) else ''
+    if "preferred_language" not in st.session_state: st.session_state.preferred_language = sorted_options(df_ref["preferred_language"])[0] if sorted_options(df_ref["preferred_language"]) else ''
+    if "preferred_c_gender" not in st.session_state: st.session_state.preferred_c_gender = sorted_options(df_ref["preferred_counselor_gender"])[0] if sorted_options(df_ref["preferred_counselor_gender"]) else ''
+
     render_hero_new()
 
     st.markdown('<div class="form-card">', unsafe_allow_html=True)
@@ -892,17 +1011,16 @@ def show_matching_page():
     # ── WIZARD STEP 1: Demographics ─────────────────────────────────────────────
     elif st.session_state.quiz_step == 1:
         render_step_progress(1)
-        st.markdown("<p style='color:#5A5A6E;margin-bottom:24px;'>To help us find the best fit, tell us a bit about yourself.</p>", unsafe_allow_html=True)
+        render_step_header(1, "Tell us about yourself", "A few quick details help us tailor your best match.")
 
         gender_options = sorted_options(df_ref["client_gender"])
         ethnicity_options = sorted_options(df_ref["client_ethnicity"])
 
-        # Secure values directly to session state
-        st.session_state.client_age = st.number_input("What is your age?", min_value=18, max_value=80, value=st.session_state.get("client_age", 25))
-        st.write("")
-        st.session_state.client_gender = st.radio("How do you identify?", gender_options, horizontal=True, index=gender_options.index(st.session_state.get("client_gender", gender_options[0])) if st.session_state.get("client_gender") in gender_options else 0)
-        st.write("")
-        st.session_state.client_ethnicity = st.selectbox("What is your cultural background or ethnicity?", ethnicity_options, index=ethnicity_options.index(st.session_state.get("client_ethnicity", ethnicity_options[0])) if st.session_state.get("client_ethnicity") in ethnicity_options else 0)
+        st.number_input("What is your age?", min_value=18, max_value=80, key="client_age")
+        st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
+        st.radio("How do you identify?", gender_options, horizontal=True, key="client_gender")
+        st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
+        st.selectbox("What is your cultural background or ethnicity?", ethnicity_options, key="client_ethnicity")
 
         st.markdown("<br>", unsafe_allow_html=True)
         _, col2 = st.columns([1, 1])
@@ -913,18 +1031,18 @@ def show_matching_page():
     # ── WIZARD STEP 2: Clinical Needs ───────────────────────────────────────────
     elif st.session_state.quiz_step == 2:
         render_step_progress(2)
-        st.markdown("<p style='color:#5A5A6E;margin-bottom:24px;'>Thank you. What is the main challenge you'd like support with today?</p>", unsafe_allow_html=True)
+        render_step_header(2, "What brings you here?", "Share the main challenge you'd like support with today.")
 
         issue_options = sorted_options(df_ref["client_issue"])
-
-        st.session_state.client_issue = st.radio("Primary focus area", issue_options, horizontal=True, index=issue_options.index(st.session_state.get("client_issue", issue_options[0])) if st.session_state.get("client_issue") in issue_options else 0)
-        st.write("")
-        st.session_state.previous_exp = st.radio(
+        
+        st.radio("Primary focus area", issue_options, horizontal=True, key="client_issue")
+        st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
+        st.radio(
             "Have you ever tried counseling before?",
             [0, 1],
             format_func=lambda v: "Yes, I have" if int(v) == 1 else "No, this is my first time",
             horizontal=True,
-            index=[0, 1].index(st.session_state.get("previous_exp", 0))
+            key="previous_exp"
         )
 
         st.markdown("<br>", unsafe_allow_html=True)
@@ -939,22 +1057,22 @@ def show_matching_page():
     # ── WIZARD STEP 3: Preferences ──────────────────────────────────────────────
     elif st.session_state.quiz_step == 3:
         render_step_progress(3)
-        st.markdown("<p style='color:#5A5A6E;margin-bottom:24px;'>Almost done! Do you have any preferences for your counselor's approach?</p>", unsafe_allow_html=True)
+        render_step_header(3, "Your preferences", "Almost done — let us know what works best for you.")
 
         modality_options = sorted_options(df_ref["preferred_modality"])
         lang_options = sorted_options(df_ref["preferred_language"])
         gender_options = sorted_options(df_ref["preferred_counselor_gender"])
-
-        st.session_state.preferred_modality = st.selectbox(
+        
+        st.selectbox(
             "Preferred counseling approach (Modality)",
             modality_options,
             help=modality_help_text(modality_options),
-            index=modality_options.index(st.session_state.get("preferred_modality", modality_options[0])) if st.session_state.get("preferred_modality") in modality_options else 0
+            key="preferred_modality"
         )
-        st.write("")
-        st.session_state.preferred_language = st.radio("Preferred language for sessions", lang_options, horizontal=True, index=lang_options.index(st.session_state.get("preferred_language", lang_options[0])) if st.session_state.get("preferred_language") in lang_options else 0)
-        st.write("")
-        st.session_state.preferred_c_gender = st.radio("Preferred counselor gender", gender_options, horizontal=True, index=gender_options.index(st.session_state.get("preferred_c_gender", gender_options[0])) if st.session_state.get("preferred_c_gender") in gender_options else 0)
+        st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
+        st.radio("Preferred language for sessions", lang_options, horizontal=True, key="preferred_language")
+        st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
+        st.radio("Preferred counselor gender", gender_options, horizontal=True, key="preferred_c_gender")
 
         st.markdown("<br>", unsafe_allow_html=True)
         col1, col2 = st.columns([1, 1])
