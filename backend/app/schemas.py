@@ -1,5 +1,5 @@
-from typing import Any
-from pydantic import BaseModel
+from typing import Any, Literal
+from pydantic import BaseModel, EmailStr, Field
 from datetime import datetime
 
 
@@ -33,9 +33,6 @@ class CounselorResponse(CounselorBase):
     caseload: int = 0           # computed: open cases (pending + approved)
     availability: str | None = None  # computed: comma-joined time blocks
 
-    class Config:
-        from_attributes = True
-
 
 class AdminLoginRequest(BaseModel):
     email: str
@@ -43,10 +40,10 @@ class AdminLoginRequest(BaseModel):
 
 
 class IntroRequestCreate(BaseModel):
-    client_name: str
-    client_email: str
+    client_name: str = Field(min_length=1, max_length=100)
+    client_email: EmailStr
     counselor_id: int
-    compatibility_score: float
+    compatibility_score: float = Field(ge=0, le=100)
     client_age: int | None = None
     client_gender: str | None = None
     client_ethnicity: str | None = None
@@ -75,21 +72,15 @@ class RequestResponse(BaseModel):
     preferred_c_gender: str | None = None
 
 
-class UpdateRequestStatus(BaseModel):
-    status: str
+class UpdateEnquiryStatus(BaseModel):
+    status: Literal["New", "Handled"]
 
 
 class EnquiryRequest(BaseModel):
-    name: str
-    email: str
-    subject: str
-    message: str
-
-
-class ApprovalEmailRequest(BaseModel):
-    client_name: str
-    client_email: str
-    counselor_name: str
+    name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    subject: str = Field(max_length=200)
+    message: str = Field(min_length=1, max_length=5000)
 
 
 class MatchRequest(BaseModel):

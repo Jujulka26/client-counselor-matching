@@ -1,3 +1,4 @@
+from html import escape
 import streamlit as st
 import pandas as pd
 from datetime import datetime, timedelta
@@ -40,13 +41,13 @@ def _row(icon_name, label, value_html, color="#9D63E8"):
 def _client_context_html(row) -> str:
     rows_html = ""
     if row.get("client_issue"):
-        rows_html += _row("tag", "Issue", row["client_issue"])
+        rows_html += _row("tag", "Issue", escape(row["client_issue"]))
     demo = " / ".join(
         str(x) for x in [row.get("client_age"), row.get("client_gender"), row.get("client_ethnicity")]
         if x not in (None, "")
     )
     if demo:
-        rows_html += _row("user", "Client", demo)
+        rows_html += _row("user", "Client", escape(demo))
     prefs = []
     if row.get("preferred_modality"):  prefs.append(str(row["preferred_modality"]))
     if row.get("preferred_language"):  prefs.append(str(row["preferred_language"]))
@@ -54,7 +55,7 @@ def _client_context_html(row) -> str:
     if row.get("prev_exp") is not None:
         prefs.append("has prior counseling" if row.get("prev_exp") else "first time")
     if prefs:
-        rows_html += _row("heart", "Prefers", ", ".join(prefs))
+        rows_html += _row("heart", "Prefers", escape(", ".join(prefs)))
     if not rows_html:
         return ""
     return (
@@ -64,25 +65,32 @@ def _client_context_html(row) -> str:
 
 
 @st.dialog("Confirm Approval")
-def confirm_approve_dialog(request_id, client_name, client_email, counselor_name):
+def confirm_approve_dialog(request_id, client_name, counselor_name):
     st.write(f"Are you sure you want to approve the request for **{client_name}** to match with **{counselor_name}**?")
     st.write("An approval email will be sent to the client.")
     st.markdown('<div style="height:6px"></div>', unsafe_allow_html=True)
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Yes, Approve", type="primary", use_container_width=True):
+        if st.button("Yes, Approve", type="primary", width="stretch"):
             approve_request(request_id)
-            send_approval_email(request_id, client_name, client_email, counselor_name)
+            email_sent = send_approval_email(request_id)
             get_requests.clear()
             get_counselors.clear()  # caseload changed → refresh directory + matching
-            st.success("Request approved!")
+            st.session_state.approval_notice = (
+                ("success", f"Request approved. {client_name} has been emailed.") if email_sent else
+                ("warning", f"Request approved, but the email to {client_name} could not be sent. Please contact them directly.")
+            )
             st.rerun()
     with col2:
-        if st.button("Cancel", use_container_width=True):
+        if st.button("Cancel", width="stretch"):
             st.rerun()
 
 
 def render():
+    if notice := st.session_state.pop("approval_notice", None):
+        kind, text = notice
+        (st.success if kind == "success" else st.warning)(text)
+
     st.markdown(
         """
         <style>
@@ -198,23 +206,23 @@ def render():
                         new_badge = '<span style="background: #F97316; color: #FFFFFF; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 10px; border-radius: 20px; margin-left: 10px; vertical-align: middle;">New</span>' if is_new(row.get("created_at")) else ""
                         score_badge = f'<span style="background: rgba(5,150,105,0.12); color: #059669; padding: 3px 11px; border-radius: 20px; font-weight: 700; font-size: 13px;">{score_str}</span>'
                         info_html = (
-                            _row("mail", "Email", row["client_email"])
-                            + _row("user-check", "Requested Counselor", row["counselor_name"])
+                            _row("mail", "Email", escape(row["client_email"]))
+                            + _row("user-check", "Requested Counselor", escape(row["counselor_name"]))
                             + _row("target", "Match Score", score_badge)
                             + _client_context_html(row)
                         )
                         st.markdown(
                             f"""
                             <div style="padding: 0px 8px 8px 8px; margin-top: -8px;">
-                                <div style="font-size: 22px; font-weight: 600; color: #1C1917; margin-bottom: 16px;">{row['client_name']}{new_badge}</div>
+                                <div style="font-size: 22px; font-weight: 600; color: #1C1917; margin-bottom: 16px;">{escape(row['client_name'])}{new_badge}</div>
                                 {info_html}
                             </div>
                             """,
                             unsafe_allow_html=True,
                         )
                     with col_actions:
-                        if st.button("Approve", key=f"approve_{row['request_id']}", type="primary", use_container_width=True):
-                            confirm_approve_dialog(row["request_id"], row["client_name"], row["client_email"], row["counselor_name"])
+                        if st.button("Approve", key=f"approve_{row['request_id']}", type="primary", width="stretch"):
+                            confirm_approve_dialog(row["request_id"], row["client_name"], row["counselor_name"])
 
     with tab_approved:
         st.markdown("<h3 style='font-family: \"Fraunces\", serif; margin-top: 16px; margin-bottom: 8px; color: #4A8C6A; font-weight: 600;'>Approved Requests</h3>", unsafe_allow_html=True)
@@ -238,22 +246,22 @@ def render():
                         score_str = f"{row['compatibility_score']:.2f}%" if pd.notnull(row.get("compatibility_score")) else "N/A"
                         score_badge = f'<span style="background: rgba(5,150,105,0.12); color: #059669; padding: 3px 11px; border-radius: 20px; font-weight: 700; font-size: 13px;">{score_str}</span>'
                         info_html = (
-                            _row("mail", "Email", row["client_email"])
-                            + _row("user-check", "Counselor", row["counselor_name"])
+                            _row("mail", "Email", escape(row["client_email"]))
+                            + _row("user-check", "Counselor", escape(row["counselor_name"]))
                             + _row("target", "Match Score", score_badge)
                             + _client_context_html(row)
                         )
                         st.markdown(
                             f"""
                             <div style="padding: 0px 8px 8px 8px; margin-top: -8px;">
-                                <div style="font-size: 20px; font-weight: 600; color: #1C1917; margin-bottom: 14px;">{row['client_name']}</div>
+                                <div style="font-size: 20px; font-weight: 600; color: #1C1917; margin-bottom: 14px;">{escape(row['client_name'])}</div>
                                 {info_html}
                             </div>
                             """,
                             unsafe_allow_html=True,
                         )
                     with col_action:
-                        if st.button("✓ Close case", key=f"close_{row['request_id']}", use_container_width=True,
+                        if st.button("✓ Close case", key=f"close_{row['request_id']}", width="stretch",
                                      help="Mark this engagement as finished. Frees one slot in the counselor's caseload."):
                             close_request(row["request_id"])
                             get_requests.clear()
@@ -279,15 +287,15 @@ def render():
                 score_str = f"{row['compatibility_score']:.2f}%" if pd.notnull(row.get("compatibility_score")) else "N/A"
                 score_badge = f'<span style="background: rgba(5,150,105,0.12); color: #059669; padding: 3px 11px; border-radius: 20px; font-weight: 700; font-size: 13px;">{score_str}</span>'
                 info_html = (
-                    _row("mail", "Email", row["client_email"])
-                    + _row("user-check", "Counselor", row["counselor_name"])
+                    _row("mail", "Email", escape(row["client_email"]))
+                    + _row("user-check", "Counselor", escape(row["counselor_name"]))
                     + _row("target", "Match Score", score_badge)
                 )
                 with st.container(border=True):
                     st.markdown(
                         f"""
                         <div style="padding: 0px 8px 8px 8px; margin-top: -8px; opacity: 0.85;">
-                            <div style="font-size: 20px; font-weight: 600; color: #1C1917; margin-bottom: 14px;">{row['client_name']}
+                            <div style="font-size: 20px; font-weight: 600; color: #1C1917; margin-bottom: 14px;">{escape(row['client_name'])}
                                 <span style="background: rgba(107,101,96,0.1); color: #6B6560; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 10px; border-radius: 20px; margin-left: 8px; vertical-align: middle;">Closed</span>
                             </div>
                             {info_html}

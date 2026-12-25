@@ -631,11 +631,12 @@ def _logout_dialog():
     st.markdown('<div style="height:6px"></div>', unsafe_allow_html=True)
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Log out", use_container_width=True):
+        if st.button("Log out", width="stretch"):
             del st.session_state["role"]
+            st.session_state.pop("admin_token", None)
             st.rerun()
     with col2:
-        if st.button("Cancel", use_container_width=True):
+        if st.button("Cancel", width="stretch"):
             st.rerun()
 
 
@@ -646,11 +647,12 @@ def _back_dialog():
     st.markdown('<div style="height:6px"></div>', unsafe_allow_html=True)
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Go back", use_container_width=True):
+        if st.button("Go back", width="stretch"):
             del st.session_state["role"]
+            st.session_state.pop("admin_token", None)
             st.rerun()
     with col2:
-        if st.button("Cancel", use_container_width=True):
+        if st.button("Cancel", width="stretch"):
             st.rerun()
 
 
@@ -687,10 +689,10 @@ if role == "admin":
         '<div style="font-size: 13px; color: rgba(255,255,255,0.45); margin-bottom: 12px; padding: 0 2px; font-family: \'Plus Jakarta Sans\', sans-serif;">Signed in as <strong style="color:rgba(255,255,255,0.85)">Admin</strong></div>',
         unsafe_allow_html=True,
     )
-    if st.sidebar.button("Log out", use_container_width=True):
+    if st.sidebar.button("Log out", width="stretch"):
         _logout_dialog()
 else:
-    if st.sidebar.button("Exit", use_container_width=True):
+    if st.sidebar.button("Exit", width="stretch"):
         _back_dialog()
 
 

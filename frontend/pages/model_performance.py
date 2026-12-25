@@ -197,10 +197,10 @@ def _render_performance_metrics(data):
 
     tabs = st.tabs(["📊  Table", "📈  Chart"])
     with tabs[0]:
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        st.dataframe(df, width="stretch", hide_index=True)
     with tabs[1]:
         df_plot = df.set_index("Model")[["Accuracy", "F1", "ROC-AUC"]] * 100
-        st.line_chart(df_plot, use_container_width=True)
+        st.line_chart(df_plot, width="stretch")
 
     if tuning_models:
         st.markdown('<hr style="margin: 32px 0 32px 0; border: none; border-top: 1px solid rgba(0,0,0,0.15);" />', unsafe_allow_html=True)
@@ -219,10 +219,10 @@ def _render_performance_metrics(data):
 
         tuning_tabs = st.tabs(["📊  Table", "📈  Chart"])
         with tuning_tabs[0]:
-            st.dataframe(df_tuning, use_container_width=True, hide_index=True)
+            st.dataframe(df_tuning, width="stretch", hide_index=True)
         with tuning_tabs[1]:
             df_tuning_plot = df_tuning.set_index("Model")[["Accuracy", "F1", "ROC-AUC"]] * 100
-            st.bar_chart(df_tuning_plot, use_container_width=True)
+            st.bar_chart(df_tuning_plot, width="stretch")
 
     st.markdown(
         f"""
@@ -357,11 +357,11 @@ def _render_model_management(data):
         st.markdown("<div style='margin-top:16px;'></div>", unsafe_allow_html=True)
         col_save, col_dis = st.columns(2)
         with col_save:
-            if st.button("Save to history", type="primary", use_container_width=True):
+            if st.button("Save to history", type="primary", width="stretch"):
                 st.session_state.pop("retrain_result", None)
                 st.rerun()
         with col_dis:
-            if st.button("Discard", use_container_width=True):
+            if st.button("Discard", width="stretch"):
                 discard_version(version_id)
                 st.session_state.pop("retrain_result", None)
                 st.rerun()
@@ -425,7 +425,7 @@ def _render_model_management(data):
                         )
                 with c3:
                     if not is_active:
-                        if st.button("Deploy", key=f"deploy_{vid}", use_container_width=True, type="primary"):
+                        if st.button("Deploy", key=f"deploy_{vid}", width="stretch", type="primary"):
                             with st.spinner(f"Deploying {vid}..."):
                                 deploy_version(vid)
                             get_model_performance.clear()

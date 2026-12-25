@@ -1,35 +1,9 @@
-import sys
-import os
-import mysql.connector
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend", "app"))
-from db import add_counselor
-
-
-def get_connection():
-    return mysql.connector.connect(host="localhost", user="root", password="", database="ccms_db")
-
-
-def clear_counselors():
-    conn = get_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("SET FOREIGN_KEY_CHECKS = 0")
-        cursor.execute("DELETE FROM tbl_counselor_profile")
-        cursor.execute("DELETE FROM tbl_counselor")
-        cursor.execute("ALTER TABLE tbl_counselor AUTO_INCREMENT = 1")
-        cursor.execute("SET FOREIGN_KEY_CHECKS = 1")
-        conn.commit()
-        print("Cleared all existing counselors.")
-    finally:
-        cursor.close()
-        conn.close()
-
+"""Made-up counselors, so a new database has something to show."""
 
 # Modalities: Cognitive | Behavioral | Humanistic | Psychodynamic (up to 2, comma-separated)
 # ~60% single, ~40% dual — mirrors ML training data distribution
 
-counselors = [
+COUNSELORS = [
     # ── Anxiety specialists ───────────────────────────────────────────────────
     {
         "name": "Mei Ling Tan",
@@ -358,32 +332,3 @@ counselors = [
         "image": "Arun Prakash.png",
     },
 ]
-
-
-if __name__ == "__main__":
-    clear_counselors()
-    inserted = 0
-    for c in counselors:
-        try:
-            add_counselor(
-                name=c["name"],
-                age=c["age"],
-                gender=c["gender"],
-                ethnicity=c["ethnicity"],
-                specialization=c["specialization"],
-                counselor_language=c["counselor_language"],
-                counselor_modality=c["counselor_modality"],
-                experience_years=c["experience_years"],
-                about_me=c["about_me"],
-                expertise_tags=c["expertise_tags"],
-                helpful_thought_1=c["helpful_thought_1"],
-                helpful_thought_2=c["helpful_thought_2"],
-                modality_desc=c["modality_desc"],
-                image=c["image"],
-            )
-            print(f"  Inserted: {c['name']} [{c['counselor_modality']}]")
-            inserted += 1
-        except Exception as e:
-            print(f"  ERROR {c['name']}: {e}")
-
-    print(f"\nDone — {inserted}/{len(counselors)} counselors inserted.")

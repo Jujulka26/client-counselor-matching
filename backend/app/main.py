@@ -3,13 +3,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from routers import counselors, auth, requests, matching, model_performance, contact
-from ml import load_resources, _get_shap_explainers
+from ml import warm_up
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    load_resources()
-    _get_shap_explainers()
+    warm_up()
     yield
 
 
