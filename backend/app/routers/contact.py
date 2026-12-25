@@ -1,8 +1,12 @@
-from fastapi import APIRouter, HTTPException
-from schemas import EnquiryRequest, UpdateRequestStatus
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from schemas import EnquiryRequest, UpdateEnquiryStatus
 from email_utils import send_enquiry_email
+from security import verify_token
 import db
 
+log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/contact", tags=["contact"])
 
 
@@ -16,15 +20,14 @@ def send_enquiry(payload: EnquiryRequest):
 
     try:
         send_enquiry_email(payload.name, payload.email, payload.subject, payload.message)
-    except RuntimeError as e:
-        raise HTTPException(status_code=503, detail=str(e))
     except Exception:
-        raise HTTPException(status_code=500, detail="Failed to send enquiry email.")
+        # Already saved for the admin's Enquiries page, so the client must not be told it failed
+        log.exception("Enquiry saved, but the email could not be sent")
     return {"message": "Enquiry received."}
 
 
 @router.get("/enquiries")
-def list_enquiries():
+def list_enquiries(_: None = Depends(verify_token)):
     try:
         return db.get_enquiries()
     except Exception:
@@ -32,7 +35,7 @@ def list_enquiries():
 
 
 @router.patch("/enquiries/{enquiry_id}")
-def set_enquiry_status(enquiry_id: int, payload: UpdateRequestStatus):
+def set_enquiry_status(enquiry_id: int, payload: UpdateEnquiryStatus, _: None = Depends(verify_token)):
     try:
         db.update_enquiry_status(enquiry_id, payload.status)
         return {"message": f"Enquiry {enquiry_id} updated to {payload.status}."}

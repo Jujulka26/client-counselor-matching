@@ -1,3 +1,4 @@
+from html import escape
 import pandas as pd
 import streamlit as st
 from datetime import datetime
@@ -65,10 +66,10 @@ def render():
                 st.markdown(
                     f"""
                     <div style="padding: 0px 8px 8px 8px; margin-top: -8px;">
-                        <div style="font-size: 18px; font-weight: 600; color: #1C1917; margin-bottom: 8px; font-family:'Plus Jakarta Sans',sans-serif;">{row['subject'] or '(No subject)'}{badge}</div>
+                        <div style="font-size: 18px; font-weight: 600; color: #1C1917; margin-bottom: 8px; font-family:'Plus Jakarta Sans',sans-serif;">{escape(row['subject'] or '(No subject)')}{badge}</div>
                         <div style="font-size: 14px; color: #6B6560; line-height: 1.7; font-family:'Plus Jakarta Sans',sans-serif;">
-                            <div>👤 <strong style="color:#1C1917;">{row['name']}</strong> &nbsp;·&nbsp; ✉️ {row['email']}</div>
-                            <div style="margin-top: 8px; color: #6B6560;">{row['message']}</div>
+                            <div>👤 <strong style="color:#1C1917;">{escape(row['name'])}</strong> &nbsp;·&nbsp; ✉️ {escape(row['email'])}</div>
+                            <div style="margin-top: 8px; color: #6B6560; white-space: pre-line;">{escape(row['message'])}</div>
                             <div style="margin-top: 8px; font-size: 12px; color: #9CA3AF;">{when}</div>
                         </div>
                     </div>
@@ -77,12 +78,12 @@ def render():
                 )
             with col_action:
                 if is_new:
-                    if st.button("Mark handled", key=f"handle_{row['enquiry_id']}", type="primary", use_container_width=True):
+                    if st.button("Mark handled", key=f"handle_{row['enquiry_id']}", type="primary", width="stretch"):
                         update_enquiry_status(row["enquiry_id"], "Handled")
                         get_enquiries.clear()
                         st.rerun()
                 else:
-                    if st.button("Reopen", key=f"reopen_{row['enquiry_id']}", use_container_width=True):
+                    if st.button("Reopen", key=f"reopen_{row['enquiry_id']}", width="stretch"):
                         update_enquiry_status(row["enquiry_id"], "New")
                         get_enquiries.clear()
                         st.rerun()

@@ -17,7 +17,10 @@ from features import ISSUE_SIMILARITY, MODALITY_ISSUE_FIT, FEATURE_ORDER
 
 @lru_cache(maxsize=1)
 def load_resources():
-    bundle = joblib.load(str(BASE_DIR / "ensemble_soft.pkl"))
+    model_file = BASE_DIR / "ensemble_soft.pkl"
+    if not model_file.exists():
+        raise RuntimeError("No trained model found. Run ml/trainmodels.py, then ml/tunemodels.py (see README).")
+    bundle = joblib.load(str(model_file))
     df_ref = pd.read_csv(str(BASE_DIR / "client_counselor_dataset.csv"))
     return bundle, df_ref
 
@@ -201,6 +204,18 @@ def _get_shap_explainers():
         shap.TreeExplainer(bundle["lgbm"].named_steps["model"]),
         shap.TreeExplainer(bundle["cat"].named_steps["model"]),
     )
+
+
+def warm_up():
+    load_resources()
+    _get_shap_explainers()
+
+
+def reload_model():
+    """Use the model file on disk now, without restarting the backend."""
+    load_resources.cache_clear()
+    _get_shap_explainers.cache_clear()
+    warm_up()
 
 
 def compute_shap(features: dict) -> dict:

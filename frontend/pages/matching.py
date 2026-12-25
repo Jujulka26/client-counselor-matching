@@ -3,9 +3,8 @@ import hashlib
 import json as _json
 import random
 import streamlit as st
-import streamlit.components.v1 as components
 
-from frontend.utils.api import get_reference_data, post_match, post_shap, save_intro_request, check_pending_request
+from frontend.utils.api import get_reference_data, post_match, post_shap, save_intro_request
 from frontend.utils.avatar import avatar_html
 
 MAX_CASELOAD = 5
@@ -94,7 +93,7 @@ def inject_styles():
         .counselor-name { font-size: 18px; font-weight: 700; color: #FFFFFF; margin: 0; padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-family: 'Plus Jakarta Sans', sans-serif; }
         .info-row { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,0.07); }
         .info-key { font-size: 12px; color: rgba(255,255,255,0.4); font-family: 'Plus Jakarta Sans', sans-serif; }
-        .info-val { font-size: 13px; color: rgba(255,255,255,0.85); font-weight: 500; font-family: 'Plus Jakarta Sans', sans-serif; }
+        .info-val { text-align: right; padding-left: 16px; font-size: 13px; color: rgba(255,255,255,0.85); font-weight: 500; font-family: 'Plus Jakarta Sans', sans-serif; }
 
         .ai-explanation-box { background: linear-gradient(135deg, #F5F3FF 0%, #F5F3FF 100%); border: 1px solid rgba(157,99,232,0.15); border-left: 3px solid #9D63E8; border-radius: 0 16px 16px 0; padding: 24px 28px; margin-top: 4px; }
         .ai-badge { display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg, #9D63E8, #5E8AEE); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 12px; border-radius: 20px; margin-bottom: 14px; font-family: 'Plus Jakarta Sans', sans-serif; }
@@ -252,14 +251,14 @@ def render_step_header(number: int, title: str, subtitle: str):
 
 
 def scroll_to_results(anchor_id="match-results-anchor"):
-    components.html(
+    st.iframe(
         f"""
         <script>
         const anchor = window.parent.document.getElementById("{anchor_id}");
         if (anchor) {{ anchor.scrollIntoView({{ behavior: "smooth", block: "start" }}); }}
         </script>
         """,
-        height=0, width=0,
+        height=1, width=1,
     )
 
 
@@ -349,7 +348,7 @@ def render_counselor_card(c: dict, score: float, dismiss_key: str | None = None)
     )
 
     card_id = f"{int(c.get('counselor_id', 0))}_p"
-    if st.button("View Full Profile", icon=":material/account_circle:", key=f"vp_{card_id}", use_container_width=True, type="secondary"):
+    if st.button("View Full Profile", icon=":material/account_circle:", key=f"vp_{card_id}", width="stretch", type="secondary"):
         show_profile_dialog(c, score)
 
 
@@ -559,7 +558,7 @@ def show_profile_dialog(c: dict, score=None):
         return
 
     if not st.session_state[req_state_key]:
-        st.button(f"✉️ Get to know {name}", use_container_width=True, type="primary",
+        st.button(f"✉️ Get to know {name}", width="stretch", type="primary",
                   on_click=toggle_req, args=(True,))
     else:
         st.caption(
@@ -574,15 +573,10 @@ def show_profile_dialog(c: dict, score=None):
         st.write("")
 
         col1, col2 = st.columns(2)
-        col1.button("Cancel", use_container_width=True, on_click=toggle_req, args=(False,))
-        if col2.button("Send Request", use_container_width=True, type="primary"):
+        col1.button("Cancel", width="stretch", on_click=toggle_req, args=(False,))
+        if col2.button("Send Request", width="stretch", type="primary"):
             if not client_name.strip() or not client_email.strip():
                 st.error("Please fill in both your name and email.")
-            elif check_pending_request(client_email.strip()):
-                st.error(
-                    "This email already has a pending request. "
-                    "Please wait to hear back before sending another."
-                )
             else:
                 save_intro_request(
                     client_name.strip(), client_email.strip(),
@@ -636,7 +630,7 @@ def show_request_success_dialog(name: str):
         """,
         unsafe_allow_html=True,
     )
-    if st.button("Done", use_container_width=True, type="primary"):
+    if st.button("Done", width="stretch", type="primary"):
         st.rerun()
 
 
@@ -675,7 +669,7 @@ def _generate_explanation(c, client_issue) -> str:
         ),
         # B — built around you
         (
-            f"You need support with {issue_bold}, and {spec_phrase_B}. "
+            f"You need support with {issue_bold}, and that is {spec_phrase_B}. "
             f"With {exp_str} of focused experience"
             + (f" and a {mod_bold} approach that fits your preference" if mod_match else "")
             + f", you can spend less time explaining and more time making progress."
@@ -814,11 +808,11 @@ def _start_over_dialog(reset_fn):
     st.markdown('<div style="height:4px"></div>', unsafe_allow_html=True)
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Yes, start over", use_container_width=True, type="primary"):
+        if st.button("Yes, start over", width="stretch", type="primary"):
             reset_fn()
             st.rerun()
     with col2:
-        if st.button("Cancel", use_container_width=True):
+        if st.button("Cancel", width="stretch"):
             st.rerun()
 
 
@@ -838,10 +832,10 @@ def _step1_form(ref):
     st.session_state.client_ethnicity = st.session_state._ethnicity_ui
     st.markdown("<br>", unsafe_allow_html=True)
     col1, col2 = st.columns([1, 1])
-    if col1.button("← Back", use_container_width=True, key="qz_back1"):
+    if col1.button("← Back", width="stretch", key="qz_back1"):
         st.session_state.quiz_step = 0
         st.rerun()
-    if col2.button("Next →", use_container_width=True, type="primary", key="qz_next1"):
+    if col2.button("Next →", width="stretch", type="primary", key="qz_next1"):
         st.session_state.quiz_step = 2
         st.rerun()
 
@@ -863,10 +857,10 @@ def _step2_form(ref):
     st.session_state.previous_exp = 1 if st.session_state._prev_exp_ui == "Yes, I have" else 0
     st.markdown("<br>", unsafe_allow_html=True)
     col1, col2 = st.columns([1, 1])
-    if col1.button("← Back", use_container_width=True, key="qz_back2"):
+    if col1.button("← Back", width="stretch", key="qz_back2"):
         st.session_state.quiz_step = 1
         st.rerun()
-    if col2.button("Next →", use_container_width=True, type="primary", key="qz_next2"):
+    if col2.button("Next →", width="stretch", type="primary", key="qz_next2"):
         st.session_state.quiz_step = 3
         st.rerun()
 
@@ -915,10 +909,10 @@ def _step3_form(ref):
     )
     st.markdown("<br>", unsafe_allow_html=True)
     col1, col2 = st.columns([1, 1])
-    if col1.button("← Back", use_container_width=True, key="qz_back3"):
+    if col1.button("← Back", width="stretch", key="qz_back3"):
         st.session_state.quiz_step = 2
         st.rerun()
-    if col2.button("Find My Best Match", icon=":material/person_search:", use_container_width=True, type="primary", key="qz_match"):
+    if col2.button("Find My Best Match", icon=":material/person_search:", width="stretch", type="primary", key="qz_match"):
         st.session_state["_committed_match"] = _snapshot_match_inputs()
         st.session_state.quiz_step = 4
         st.rerun()
@@ -957,7 +951,7 @@ def show_matching_page():
 
     render_page_header()
 
-    components.html(
+    st.iframe(
         """
         <script>
         (function() {
@@ -991,7 +985,7 @@ def show_matching_page():
         })();
         </script>
         """,
-        height=0, width=0,
+        height=1, width=1,
     )
 
     # ── STEP 0: Welcome ──────────────────────────────────────────────────────
@@ -1036,7 +1030,7 @@ def show_matching_page():
             unsafe_allow_html=True,
         )
         _, col_btn, _ = st.columns([1, 2, 1])
-        col_btn.button("Find My Counselor →", use_container_width=True, type="primary",
+        col_btn.button("Find My Counselor →", width="stretch", type="primary",
                        on_click=lambda: st.session_state.update(quiz_step=1))
 
         st.markdown(
@@ -1148,7 +1142,7 @@ def show_matching_page():
 
         if not ranked_list:
             st.warning("You've dismissed all available counselors.")
-            if st.button("↺  Start Over", key="start_over_empty", use_container_width=False):
+            if st.button("↺  Start Over", key="start_over_empty", width="content"):
                 _start_over_dialog(_full_reset)
             st.markdown("</div>", unsafe_allow_html=True)
             return
@@ -1175,7 +1169,7 @@ def show_matching_page():
         col1, col2 = st.columns(2, gap="large")
         with col1:
             render_counselor_card(best_c, best_c["compatibility_score"], dismiss_key="dismiss_0")
-            if st.button("__dismiss0__", key="dismiss_0", use_container_width=True):
+            if st.button("__dismiss0__", key="dismiss_0", width="stretch"):
                 _dismiss(0)
                 st.rerun()
         with col2:
@@ -1251,7 +1245,7 @@ def show_matching_page():
             _render_explanation(best_c, counselor_name, client_issue)
 
         # Wire X overlay buttons to hidden Streamlit dismiss buttons
-        components.html("""
+        st.iframe("""
         <script>
         (function() {
             function wireDismiss() {
@@ -1279,7 +1273,7 @@ def show_matching_page():
             );
         })();
         </script>
-        """, height=0, width=0)
+        """, height=1, width=1)
 
         # ── See next option ───────────────────────────────────────────────────
         if second_c:
@@ -1288,7 +1282,7 @@ def show_matching_page():
             st.markdown('<div style="height:8px;"></div>', unsafe_allow_html=True)
             _, btn_col, _ = st.columns([1, 2, 1])
             with btn_col:
-                if st.button(f"Not the right fit? See next option  ({alt_text})", key="next_option_btn", use_container_width=True):
+                if st.button(f"Not the right fit? See next option  ({alt_text})", key="next_option_btn", width="stretch"):
                     _dismiss(0)
                     st.rerun()
 
@@ -1303,9 +1297,9 @@ def show_matching_page():
         """, unsafe_allow_html=True)
         _, center, _ = st.columns([2, 1, 2])
         with center:
-            if st.button("↺  Start Over", key="start_over_bottom", use_container_width=True):
+            if st.button("↺  Start Over", key="start_over_bottom", width="stretch"):
                 _start_over_dialog(_full_reset)
-        components.html("""
+        st.iframe("""
         <script>
         (function() {
             function styleStartOver() {
@@ -1337,6 +1331,6 @@ def show_matching_page():
             );
         })();
         </script>
-        """, height=0, width=0)
+        """, height=1, width=1)
 
     st.markdown('</div>', unsafe_allow_html=True)

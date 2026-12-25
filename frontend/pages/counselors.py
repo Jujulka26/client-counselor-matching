@@ -1,5 +1,4 @@
 import streamlit as st
-import streamlit.components.v1 as components
 
 from frontend.utils.api import get_counselors
 from frontend.utils.avatar import avatar_html
@@ -152,7 +151,7 @@ def show_counselors_page():
         sel_mod = st.selectbox("Modality", ["All"] + all_modalities, key="dir_mod")
     st.markdown('</div>', unsafe_allow_html=True)
 
-    components.html(
+    st.iframe(
         """
         <script>
         (function() {
@@ -170,7 +169,7 @@ def show_counselors_page():
         })();
         </script>
         """,
-        height=0, width=0,
+        height=1, width=1,
     )
 
     # ── Apply filters ─────────────────────────────────────────────────────────
@@ -246,7 +245,7 @@ def show_counselors_page():
                 unsafe_allow_html=True,
             )
             if st.button("View Full Profile", icon=":material/account_circle:",
-                         key=f"dir_vp_{c.get('counselor_id')}_{i}", use_container_width=True):
+                         key=f"dir_vp_{c.get('counselor_id')}_{i}", width="stretch"):
                 show_profile_dialog(c)
 
     # ── Pagination controls ───────────────────────────────────────────────────
@@ -283,7 +282,7 @@ def show_counselors_page():
         )
         pcol1, pcol2, pcol3 = st.columns([1, 2, 1])
         with pcol1:
-            if st.button("← Previous", key="dir_prev", disabled=(page == 0), use_container_width=True):
+            if st.button("← Previous", key="dir_prev", disabled=(page == 0), width="stretch"):
                 st.session_state["dir_page"] -= 1
                 st.rerun()
         with pcol2:
@@ -300,6 +299,6 @@ def show_counselors_page():
                 unsafe_allow_html=True,
             )
         with pcol3:
-            if st.button("Next →", key="dir_next", disabled=(page >= total_pages - 1), use_container_width=True):
+            if st.button("Next →", key="dir_next", disabled=(page >= total_pages - 1), width="stretch"):
                 st.session_state["dir_page"] += 1
                 st.rerun()

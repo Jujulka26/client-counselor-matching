@@ -186,7 +186,7 @@ def render_add_counselor_dialog():
             with t_col2:
                 helpful_thought_2 = st.text_input("Helpful Thought 2", placeholder="e.g., Why do I feel so alone?")
 
-        submitted = st.form_submit_button("Save counselor", use_container_width=True, type="primary")
+        submitted = st.form_submit_button("Save counselor", width="stretch", type="primary")
 
     if submitted:
         missing = []
@@ -277,7 +277,7 @@ def render_edit_counselor_dialog():
             with e_col2:
                 edit_thought_2 = st.text_input("Helpful Thought 2", value=safe_str(row.get("helpful_thought_2")))
 
-        submitted = st.form_submit_button("Update counselor", use_container_width=True, type="primary")
+        submitted = st.form_submit_button("Update counselor", width="stretch", type="primary")
 
     if submitted:
         missing = []
@@ -330,7 +330,7 @@ def render_delete_counselor_dialog():
     st.warning("This action cannot be undone.")
     confirm_delete = st.checkbox("I confirm this delete action")
 
-    if st.button("Delete counselor", type="primary", use_container_width=True, disabled=not confirm_delete):
+    if st.button("Delete counselor", type="primary", width="stretch", disabled=not confirm_delete):
         delete_counselor(int(selected_id))
         get_counselors.clear()
         get_reference_data.clear()
@@ -377,7 +377,7 @@ def show_manage_page():
     with add_col:
         with st.container(border=True):
             st.markdown('<div class="mg-action-label">Quick action</div>', unsafe_allow_html=True)
-            if st.button("＋  Add counselor", use_container_width=True, type="primary"):
+            if st.button("＋  Add counselor", width="stretch", type="primary"):
                 render_add_counselor_dialog()
 
     with manage_col:
@@ -385,10 +385,10 @@ def show_manage_page():
             st.markdown('<div class="mg-action-label">Manage record</div>', unsafe_allow_html=True)
             edit_col, delete_col = st.columns(2, gap="small")
             with edit_col:
-                if st.button("✎  Edit", use_container_width=True, disabled=counselors_df.empty):
+                if st.button("✎  Edit", width="stretch", disabled=counselors_df.empty):
                     render_edit_counselor_dialog()
             with delete_col:
-                if st.button("✕  Delete", use_container_width=True, disabled=counselors_df.empty):
+                if st.button("✕  Delete", width="stretch", disabled=counselors_df.empty):
                     render_delete_counselor_dialog()
 
     st.markdown(
@@ -406,4 +406,4 @@ def show_manage_page():
         st.warning("No counselors found in the database.")
     else:
         display_df = counselors_df.drop(columns=["about_me", "modality_desc", "helpful_thought_1", "helpful_thought_2"], errors="ignore")
-        st.dataframe(display_df, use_container_width=True, hide_index=True)
+        st.dataframe(display_df, width="stretch", hide_index=True)

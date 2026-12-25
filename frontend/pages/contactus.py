@@ -216,7 +216,7 @@ def show_contactus_page():
                 ["General Enquiry", "Help with Matching", "Request Follow-up", "Technical Issue", "Other"],
             )
             message = st.text_area("Message", placeholder="Tell us how we can help you...", height=140)
-            submitted = st.form_submit_button("Send Message", use_container_width=True, type="primary")
+            submitted = st.form_submit_button("Send Message", width="stretch", type="primary")
 
         if submitted:
             if not name.strip() or not email.strip() or not message.strip():
@@ -224,11 +224,8 @@ def show_contactus_page():
             elif "@" not in email or "." not in email:
                 st.error("Please enter a valid email address.")
             else:
-                try:
-                    send_enquiry_email(name.strip(), email.strip(), subject, message.strip())
-                    st.success(f"Thank you, {name.strip()}! Your message has been sent. We'll get back to you within 24-48 hours.")
-                except Exception:
-                    st.error("Failed to send your message. Please try again or email us directly.")
+                send_enquiry_email(name.strip(), email.strip(), subject, message.strip())
+                st.success(f"Thank you, {name.strip()}! Your message has been sent. We'll get back to you within 24-48 hours.")
 
     with hours_col:
         st.markdown(

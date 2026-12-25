@@ -1,10 +1,21 @@
+import logging
 import os
 from pathlib import Path
 import streamlit as st
-import streamlit.components.v1 as components
-import google.generativeai as genai
+from google import genai
+from google.genai import types
+
+log = logging.getLogger(__name__)
 
 MIRA_AVATAR = str(Path(__file__).parent.parent / "assets" / "brand" / "mira.png")
+
+GREETING = "Hi, I'm Mira 👋 How can I help you today?"
+
+
+@st.cache_resource(show_spinner=False)
+def _gemini_client(api_key: str) -> genai.Client:
+    return genai.Client(api_key=api_key)
+
 
 def show_chatbot_page():
     st.markdown(
@@ -66,7 +77,7 @@ def show_chatbot_page():
         st.error("Developer Setup Required: Please set the GEMINI_API_KEY environment variable to activate the chatbot.")
         return
 
-    genai.configure(api_key=api_key)
+    client = _gemini_client(api_key)
     app_context_prompt = """
 You are Mira, a warm and knowledgeable assistant for the Client-Counselor Matching System — a platform that uses machine learning to help clients find the right mental health counselor.
 
@@ -81,7 +92,7 @@ Your main job is to help users navigate the platform. You know everything about 
 - An AI-generated paragraph explains why each counselor fits the client.
 - "Technical Details - SHAP" shows which factors influenced the match score.
 - To connect, clients click "Get to know [name]", enter their name and email, and a coordinator arranges the session.
-- Pages available: Find Your Match, Chat Support (here), FAQ, About Us, Privacy Policy, Contact Us.
+- Pages available: Find a Counselor, Our Counselors, Chat with Mira (here), About Us, Contact Us.
 - Modality guide:
   Cognitive: Restructures negative thoughts and beliefs (e.g. CBT, REBT).
   Behavioral: Changes behaviour through exposure and activation techniques.
@@ -89,16 +100,14 @@ Your main job is to help users navigate the platform. You know everything about 
   Psychodynamic: Explores how past experiences shape present patterns.
 
 SECONDARY ROLE — Supportive Listener:
-When users want to talk about how they feel, listen without judgment, validate their emotions, and respond with warmth. You are not a replacement for a real counselor — if concerns are serious, always guide them to use Find Your Match to connect with a professional.
+When users want to talk about how they feel, listen without judgment, validate their emotions, and respond with warmth. You are not a replacement for a real counselor — if concerns are serious, always guide them to use Find a Counselor to connect with a professional.
 
 TONE: Warm, clear, and conversational. Never clinical or robotic.
 LIMITS: You are an AI. Never diagnose or prescribe. Redirect serious concerns to a professional counselor through the platform.
 """
-    model = genai.GenerativeModel("gemini-2.5-flash-lite", system_instruction=app_context_prompt)
-
     if "messages" not in st.session_state:
         st.session_state.messages = [
-            {"role": "assistant", "content": "Hi, I'm Mira 👋 How can I help you today?"}
+            {"role": "assistant", "content": GREETING}
         ]
 
     for msg in st.session_state.messages:
@@ -118,7 +127,7 @@ LIMITS: You are an AI. Never diagnose or prescribe. Redirect serious concerns to
     # run. The `not prompt` guard prevents them re-injecting on the submit run
     # (when the new message hasn't been appended to history yet).
     if len(st.session_state.messages) == 1 and not prompt:
-        components.html(
+        st.iframe(
             """
             <script>
             (function() {
@@ -310,7 +319,7 @@ LIMITS: You are an AI. Never diagnose or prescribe. Redirect serious concerns to
         # chat has moved past Mira's greeting, strip any leftover pills from the
         # parent document. The in-strip dismiss handlers can miss this because
         # the component iframe gets torn down on rerun before they fire.
-        components.html(
+        st.iframe(
             """
             <script>
             (function() {
@@ -326,7 +335,7 @@ LIMITS: You are an AI. Never diagnose or prescribe. Redirect serious concerns to
             })();
             </script>
             """,
-            height=0,
+            height=1,
         )
 
     if prompt:
@@ -338,28 +347,32 @@ LIMITS: You are an AI. Never diagnose or prescribe. Redirect serious concerns to
             message_placeholder = st.empty()
 
             try:
-                # Skip any initial assistant greeting — Gemini history must start with "user"
-                _SKIP = {
-                    "Hello! I am your AI mental health assistant. How can I help you today?",
-                    "Hi, I'm Mira 👋 How can I help you today?",
-                }
-                valid_history = []
-                for m in st.session_state.messages[:-1]:
-                    if m["content"] in _SKIP:
-                        continue
-                    valid_history.append({"role": "user" if m["role"] == "user" else "model", "parts": [m["content"]]})
-
-                chat_session = model.start_chat(history=valid_history)
-
-                response = chat_session.send_message(prompt, stream=True)
+                # Gemini history must start with the user, so Mira's greeting is left out
+                history = [
+                    types.Content(
+                        role="user" if m["role"] == "user" else "model",
+                        parts=[types.Part(text=m["content"])],
+                    )
+                    for m in st.session_state.messages
+                    if m["content"] != GREETING
+                ]
+                response = client.models.generate_content_stream(
+                    model="gemini-2.5-flash-lite",
+                    contents=history,
+                    config=types.GenerateContentConfig(system_instruction=app_context_prompt),
+                )
                 full_response = ""
 
                 for chunk in response:
-                    full_response += chunk.text
+                    full_response += chunk.text or ""
                     message_placeholder.markdown(full_response + "▌")
 
+                if not full_response:
+                    raise ValueError("Gemini returned an empty answer")
                 message_placeholder.markdown(full_response)
                 st.session_state.messages.append({"role": "assistant", "content": full_response})
 
-            except Exception as e:
-                st.error(f"Error connecting to Gemini: {str(e)}")
+            except Exception:
+                log.exception("Gemini request failed")
+                st.session_state.messages.pop()
+                message_placeholder.error("Mira is not available right now. Please try again in a moment.")

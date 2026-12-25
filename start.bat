@@ -1,17 +1,18 @@
 @echo off
-cd /d "C:\Users\My PC\OneDrive\Desktop\ccms"
+cd /d "%~dp0"
 
-echo Starting FastAPI Backend...
-start "FastAPI Backend" cmd /k "cd /d C:\Users\My PC\OneDrive\Desktop\ccms\backend && uv run fastapi dev app/main.py"
+echo Starting the backend...
+start "CC Match backend" cmd /k "uv run fastapi dev backend/app/main.py"
 
-timeout /t 3 /nobreak
+timeout /t 3 /nobreak >nul
 
-echo Starting Streamlit Frontend...
-start "Streamlit Frontend" cmd /k "c:\python_env\py311_env\Scripts\activate && streamlit run app.py"
+echo Starting the website...
+start "CC Match website" cmd /k "uv run streamlit run app.py"
 
-timeout /t 3 /nobreak
+where cloudflared >nul 2>nul
+if %errorlevel%==0 (
+    echo Starting the Cloudflare tunnel for https://cc-match.com ...
+    start "Cloudflare tunnel" cmd /k "cloudflared tunnel run ccmatch"
+)
 
-echo Starting Cloudflare Tunnel...
-start "Cloudflare Tunnel" cmd /k "cloudflared tunnel run ccmatch"
-
-echo All services started! Access your app at https://cc-match.com
+echo Open http://localhost:8501

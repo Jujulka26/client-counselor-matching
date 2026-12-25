@@ -1,0 +1,39 @@
+[project]
+name = "client-counselor-matching"
+version = "1.0.0"
+description = "Matches clients with counselors using a machine learning model"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    # Backend
+    "fastapi[standard]>=0.136.3",
+    "mysql-connector-python>=9.7.0",
+    "openpyxl>=3.1.5",
+    "pyjwt>=2.10.1",
+    "resend>=2.30.1",
+    "xlrd>=2.0.1",
+    # Frontend
+    "google-genai>=2.8.0",
+    "pillow>=13.0.0",
+    "requests>=2.32.0",
+    # The page styles rely on the HTML that this version makes. Check every page before raising it.
+    "streamlit~=1.56.0",
+    # Model
+    "catboost>=1.2.10",
+    "imbalanced-learn>=0.14.1",
+    "joblib>=1.5.3",
+    "lightgbm>=4.6.0",
+    "matplotlib>=3.10.8",
+    "numpy>=2.2.6",
+    "pandas>=2.3.3",
+    "scikit-learn>=1.8.0",
+    "shap>=0.51.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.0.0"]
+
+[tool.uv]
+package = false
+# Streamlit 1.56 asks for an older Pillow that has known security problems
+override-dependencies = ["pillow>=13.0.0"]

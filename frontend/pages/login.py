@@ -115,8 +115,8 @@ def show_login_page():
 
             st.markdown("<div style='height:18px'></div>", unsafe_allow_html=True)
 
-            submitted = st.form_submit_button("Sign in", use_container_width=True, type="primary")
-            cancelled = st.form_submit_button("Cancel", use_container_width=True)
+            submitted = st.form_submit_button("Sign in", width="stretch", type="primary")
+            cancelled = st.form_submit_button("Cancel", width="stretch")
 
             st.markdown(
                 """
@@ -130,6 +130,9 @@ def show_login_page():
                 """,
                 unsafe_allow_html=True,
             )
+
+            if notice := st.session_state.pop("login_notice", None):
+                st.info(notice)
 
             if cancelled:
                 st.session_state.role = None
