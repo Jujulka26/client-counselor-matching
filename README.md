@@ -1,28 +1,72 @@
+<div align="center">
+
 # Client-Counselor Matching
 
-A web app that matches people with a counselor who fits them. Clients answer a short questionnaire, a machine learning model ranks the counselors, and a coordinator reviews each request.
+**Finds the counselor who fits you, and shows why**
 
-![Match results](docs/match-results.png)
+<p>
+  <a href="https://github.com/Jujulka26/client-counselor-matching/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Jujulka26/client-counselor-matching/ci.yml?branch=main&style=flat-square&label=CI"></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/Python%203.11%2B-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white">
+  <img alt="Streamlit" src="https://img.shields.io/badge/Streamlit-FF4B4B?style=flat-square&logo=streamlit&logoColor=white">
+  <img alt="MySQL" src="https://img.shields.io/badge/MySQL-4479A1?style=flat-square&logo=mysql&logoColor=white">
+  <img alt="scikit-learn" src="https://img.shields.io/badge/scikit--learn-F7931E?style=flat-square&logo=scikitlearn&logoColor=white">
+  <img alt="LightGBM + CatBoost" src="https://img.shields.io/badge/LightGBM%20%2B%20CatBoost-2E7D32?style=flat-square&logo=&logoColor=white">
+</p>
 
-## What it does
+<p>
+  <a href="#how-matching-works">How matching works</a> ·
+  <a href="#model-results">Model results</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#settings">Settings</a>
+</p>
 
-**Clients**
-- Answer three short steps and see their best matches, with the reasons behind each score
+</div>
+
+
+![The best match with its score and the reasons behind it](docs/match-results.png)
+
+Clients answer a short questionnaire, a machine learning model ranks the counselors, and a coordinator reviews each request.
+
+> [!NOTE]
+> The model learns from **synthetic data** made by `ml/datascript.py`, and the sample counselors are made up. The scores are estimates, not a clinical assessment.
+
+## Features
+
+**For clients**
+- Three short steps to their best matches, with the reasons behind each score
 - Browse all counselors, chat with Mira (an AI guide) and send an enquiry
 
-**Admins**
+**For admins**
 - Approve or close requests. Each counselor holds up to 5 open cases
 - Add, edit and delete counselors, and answer enquiries
 - Train the model on a new dataset, compare the results and choose which version is live
 
+| Start | Counselor profile | Model management |
+|---|---|---|
+| ![Start page](docs/start.png) | ![Profile of a counselor](docs/profile.png) | ![Admin page to train a new version](docs/model-management.png) |
+
 ## How matching works
 
-1. Counselors who do not speak the client's language, are not free at the chosen time or are fully booked are left out.
-2. LightGBM and CatBoost each predict how likely a good match is, and the two results are averaged.
-3. Counselors who specialise in the client's concern always rank above those in a related field.
-4. SHAP values show what raised or lowered the score.
+```mermaid
+flowchart LR
+    client(["Client's answers"]) --> filter["Leave out counselors who do not<br/>speak the language, are not free<br/>or are fully booked"]
+    filter --> lgbm["LightGBM"] & cat["CatBoost"]
+    lgbm & cat --> avg["Average of both"]
+    avg --> rank["Rank: specialists in the<br/>concern always come first"]
+    rank --> shap["SHAP: what raised or<br/>lowered the score"]
+    shap --> result(["Best matches"])
+```
 
-The model learns from **synthetic data** made by `ml/datascript.py`. The sample counselors are made up too.
+## Model results
+
+Measured on 20% of the data that was kept apart from training:
+
+| Accuracy | Precision | Recall | F1 | ROC-AUC |
+|---|---|---|---|---|
+| 0.804 | 0.781 | 0.806 | 0.793 | 0.904 |
+
+Always guessing the most common answer gives an accuracy of 0.533. Five-fold cross-validation gives 0.796 ± 0.005. The full numbers are in the [evaluation report](ml/artifacts/evaluation_report.txt).
 
 ## Built with
 
@@ -34,11 +78,13 @@ The model learns from **synthetic data** made by `ml/datascript.py`. The sample 
 | AI chat | Google Gemini |
 | Email | Resend |
 
-## Run it
+## Getting started
 
 You need [uv](https://docs.astral.sh/uv/) and a MySQL or MariaDB server (XAMPP works).
 
 ```bash
+git clone https://github.com/Jujulka26/client-counselor-matching.git
+cd client-counselor-matching
 uv sync
 uv run ml/trainmodels.py       # trains the first models
 uv run ml/tunemodels.py        # tunes them (about 15 minutes) and saves ml/ensemble_soft.pkl
@@ -74,9 +120,9 @@ All are optional environment variables. Never commit the values.
 uv run pytest
 ```
 
-The tests create their own database and delete it afterwards.
+The tests need a running MySQL or MariaDB server. They create their own database and delete it afterwards.
 
-## Folders
+## Project structure
 
 ```
 app.py          website start page and menu
