@@ -18,13 +18,10 @@ venv/
 *.pkl
 catboost_info/
 
-# ML — generated dataset and artifacts (run datascript.py / trainmodels.py / tunemodels.py)
-ml/client_counselor_dataset.csv
-ml/*.png
-ml/*.txt
-
-# Model version history (large PKL files inside)
-model_store/
+# Model versions made on the admin page (large PKL files inside)
+ml/versions/*
+!ml/versions/v_initial/
+ml/active_version.txt
 
 # Counselor profile images (binary assets, manage outside git)
 frontend/assets/profile/

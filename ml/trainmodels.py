@@ -1,3 +1,4 @@
+import os
 import sys
 import warnings
 warnings.filterwarnings("ignore")
@@ -24,11 +25,13 @@ from lightgbm import LGBMClassifier
 from catboost import CatBoostClassifier
 
 BASE_DIR = Path(__file__).parent
-ART_DIR  = BASE_DIR / "artifacts"
+# The admin page retrains in its own folder, so the live model and data stay untouched
+WORK_DIR = Path(os.environ.get("ML_WORK_DIR", BASE_DIR))
+ART_DIR  = WORK_DIR / "artifacts"
 ART_DIR.mkdir(exist_ok=True)
 sys.path.insert(0, str(BASE_DIR))
 from features import ISSUE_SIMILARITY, MODALITY_ISSUE_FIT, FEATURE_ORDER
-df = pd.read_csv(BASE_DIR / "client_counselor_dataset.csv")
+df = pd.read_csv(WORK_DIR / "client_counselor_dataset.csv")
 
 df['modality_match'] = df.apply(
     lambda row: int(row['preferred_modality'] in [m.strip() for m in str(row['counselor_modality']).split(',')]),

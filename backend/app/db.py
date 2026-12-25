@@ -1,22 +1,25 @@
-import hashlib
 import math
+import os
 import mysql.connector
+
+from security import hash_password, verify_password
 
 # Max concurrent open cases a counselor can hold (pending + approved, i.e. not
 # yet closed). Single source of truth for the cap — ml.py imports it for matching.
 MAX_CASELOAD = 5
 
 
-class CounselorAtCapacity(Exception):
-    pass
+class RequestNotAllowed(Exception):
+    """The message is shown to the client."""
 
 
 def get_connection():
     return mysql.connector.connect(
-        host="localhost",
-        user="root",
-        password="",
-        database="ccms_db",
+        host=os.environ.get("DB_HOST", "localhost"),
+        port=int(os.environ.get("DB_PORT", "3306")),
+        user=os.environ.get("DB_USER", "root"),
+        password=os.environ.get("DB_PASSWORD", ""),
+        database=os.environ.get("DB_NAME", "ccms_db"),
     )
 
 
@@ -81,7 +84,13 @@ def verify_admin_credentials(email: str, password: str) -> bool:
         row = cursor.fetchone()
         if not row or row["role"] != "admin":
             return False
-        return row["password_hash"] == hashlib.sha256(password.encode()).hexdigest()
+        if not verify_password(password, row["password_hash"]):
+            return False
+        if not row["password_hash"].startswith("scrypt$"):
+            # Move accounts from before scrypt to the stronger hash
+            cursor.execute("UPDATE tbl_user SET password_hash=%s WHERE email=%s", (hash_password(password), email))
+            conn.commit()
+        return True
     finally:
         cursor.close()
         conn.close()
@@ -116,7 +125,7 @@ def add_counselor(
             """INSERT INTO tbl_counselor_profile
                (counselor_id, about_me, expertise_tags, helpful_thought_1, helpful_thought_2, modality_desc, image)
                VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-            (counselor_id, about_me, expertise_tags, helpful_thought_1, helpful_thought_2, modality_desc, image),
+            (counselor_id, about_me, expertise_tags, helpful_thought_1, helpful_thought_2, modality_desc, image or ""),
         )
         _set_availability(cursor, counselor_id, availability)
         conn.commit()
@@ -151,14 +160,14 @@ def update_counselor(
                    SET about_me=%s, expertise_tags=%s, helpful_thought_1=%s, helpful_thought_2=%s,
                        modality_desc=%s, image=%s
                    WHERE counselor_id=%s""",
-                (about_me, expertise_tags, helpful_thought_1, helpful_thought_2, modality_desc, image, counselor_id),
+                (about_me, expertise_tags, helpful_thought_1, helpful_thought_2, modality_desc, image or "", counselor_id),
             )
         else:
             cursor.execute(
                 """INSERT INTO tbl_counselor_profile
                    (counselor_id, about_me, expertise_tags, helpful_thought_1, helpful_thought_2, modality_desc, image)
                    VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                (counselor_id, about_me, expertise_tags, helpful_thought_1, helpful_thought_2, modality_desc, image),
+                (counselor_id, about_me, expertise_tags, helpful_thought_1, helpful_thought_2, modality_desc, image or ""),
             )
         _set_availability(cursor, counselor_id, availability)
         conn.commit()
@@ -181,20 +190,6 @@ def delete_counselor(counselor_id: int):
         conn.close()
 
 
-def has_pending_request(email: str) -> bool:
-    conn = get_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
-            "SELECT 1 FROM tbl_request WHERE client_email=%s AND status='Pending' LIMIT 1",
-            (email,),
-        )
-        return cursor.fetchone() is not None
-    finally:
-        cursor.close()
-        conn.close()
-
-
 def save_intro_request(
     client_name, client_email, counselor_id, compatibility_score,
     client_age=None, client_gender=None, client_ethnicity=None, client_issue=None,
@@ -203,13 +198,26 @@ def save_intro_request(
     conn = get_connection()
     cursor = conn.cursor()
     try:
-        # re-check caseload server-side to guard against race conditions
+        # Lock the counselor so two clients cannot take the last place at the same moment
+        cursor.execute("SELECT 1 FROM tbl_counselor WHERE counselor_id=%s FOR UPDATE", (counselor_id,))
+        if cursor.fetchone() is None:
+            raise RequestNotAllowed("This counselor is no longer available. Please choose another counselor.")
+
+        cursor.execute(
+            "SELECT 1 FROM tbl_request WHERE client_email=%s AND status='Pending' LIMIT 1",
+            (client_email,),
+        )
+        if cursor.fetchone() is not None:
+            raise RequestNotAllowed(
+                "This email already has a pending request. Please wait to hear back before sending another."
+            )
+
         cursor.execute(
             "SELECT COUNT(*) FROM tbl_request WHERE counselor_id=%s AND status IN ('Pending', 'Approved')",
             (counselor_id,),
         )
         if cursor.fetchone()[0] >= MAX_CASELOAD:
-            raise CounselorAtCapacity(
+            raise RequestNotAllowed(
                 "This counselor is now fully booked. Please choose another counselor."
             )
 
@@ -253,27 +261,34 @@ def get_all_requests() -> list[dict]:
         conn.close()
 
 
-def update_request_status(request_id: int, status: str):
+def get_request(request_id: int) -> dict | None:
     conn = get_connection()
-    cursor = conn.cursor()
+    cursor = conn.cursor(dictionary=True)
     try:
-        cursor.execute("UPDATE tbl_request SET status=%s WHERE request_id=%s", (status, request_id))
-        conn.commit()
+        cursor.execute(
+            """SELECT r.client_name, r.client_email, r.status, c.name AS counselor_name
+               FROM tbl_request r
+               JOIN tbl_counselor c ON r.counselor_id = c.counselor_id
+               WHERE r.request_id=%s""",
+            (request_id,),
+        )
+        return cursor.fetchone()
     finally:
         cursor.close()
         conn.close()
 
 
-def close_request(request_id: int):
+def change_request_status(request_id: int, current: str, new: str) -> bool:
+    """Moves a request on only if it is still in the expected status."""
     conn = get_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute("SELECT status FROM tbl_request WHERE request_id=%s", (request_id,))
-        row = cursor.fetchone()
-        if not row or row[0] != "Approved":
-            return  # only an active approved match can be closed
-        cursor.execute("UPDATE tbl_request SET status='Closed' WHERE request_id=%s", (request_id,))
+        cursor.execute(
+            "UPDATE tbl_request SET status=%s WHERE request_id=%s AND status=%s",
+            (new, request_id, current),
+        )
         conn.commit()
+        return cursor.rowcount > 0
     finally:
         cursor.close()
         conn.close()
@@ -317,5 +332,3 @@ def update_enquiry_status(enquiry_id: int, status: str):
     finally:
         cursor.close()
         conn.close()
-
-

@@ -1,5 +1,8 @@
+import filecmp
 import io
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -10,13 +13,15 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 
+import ml
 from schemas import ModelPerformanceResponse
+from security import verify_token
 
 _jobs: dict[str, dict] = {}
 
-router = APIRouter(prefix="/model-performance", tags=["model-performance"])
+router = APIRouter(prefix="/model-performance", tags=["model-performance"], dependencies=[Depends(verify_token)])
 
 BASE_DIR     = Path(__file__).parent.parent.parent.parent
 ML_DIR       = BASE_DIR / "ml"
@@ -26,7 +31,7 @@ ACTIVE_FILE  = ML_DIR / "active_version.txt"
 
 _BEST_MODEL  = ML_DIR / "ensemble_soft.pkl"
 _TUNED_CSV   = ART_DIR / "tuned_result.csv"
-_DATASET_CSV = ML_DIR / "client_counselor_dataset.csv"
+_TRAIN_CSV   = ART_DIR / "train_result.csv"
 
 REQUIRED_COLUMNS = {
     "client_age", "client_ethnicity", "client_issue",
@@ -74,7 +79,7 @@ def _load_meta(version_dir: Path) -> dict:
 
 @router.get("/", response_model=ModelPerformanceResponse)
 def get_model_performance():
-    csv_path = ART_DIR / "train_result.csv"
+    csv_path = _TRAIN_CSV
     if not csv_path.exists():
         raise HTTPException(status_code=404, detail="train_result.csv not found. Run trainmodels.py first.")
     try:
@@ -105,31 +110,29 @@ def get_model_performance():
 # ── GET /history ──────────────────────────────────────────────────────────────
 
 def _ensure_initial_version():
+    """Keeps a copy of the first model, so an admin can always go back to it."""
     VERSIONS_DIR.mkdir(exist_ok=True)
     initial_dir = VERSIONS_DIR / "v_initial"
-    # Gate on the metadata file, not the directory — a half-created (empty)
-    # v_initial dir must still be populated, otherwise history stays empty forever.
-    if (initial_dir / "metadata.json").exists():
+    initial_model = initial_dir / "ensemble_soft.pkl"
+    if not _BEST_MODEL.exists() or _get_active_version() not in ("legacy", "v_initial"):
         return
-    if not _BEST_MODEL.exists():
-        return
-    initial_dir.mkdir(exist_ok=True)
-    shutil.copy2(str(_BEST_MODEL), str(initial_dir / "ensemble_soft.pkl"))
-    if _TUNED_CSV.exists():
-        shutil.copy2(str(_TUNED_CSV), str(initial_dir / "tuned_result.csv"))
-    metrics = _deployed_metrics(_TUNED_CSV)
-    meta = {
-        "version_id":   "v_initial",
-        "timestamp":    "2026-01-01T00:00:00",
-        "display_date": "Initial model (synthetic baseline)",
-        "mode":         "synthetic",
-        "rows":         0,
-        "metrics":      metrics,
-        "is_active":    False,
-    }
-    _save_meta(initial_dir, meta)
-    if not ACTIVE_FILE.exists():
-        _set_active_version("v_initial")
+    # Copy again when the scripts were run by hand and made a newer first model
+    if not initial_model.exists() or not filecmp.cmp(_BEST_MODEL, initial_model, shallow=False):
+        initial_dir.mkdir(exist_ok=True)
+        shutil.copy2(str(_BEST_MODEL), str(initial_model))
+        for csv in (_TUNED_CSV, _TRAIN_CSV):
+            if csv.exists():
+                shutil.copy2(str(csv), str(initial_dir / csv.name))
+        _save_meta(initial_dir, {
+            "version_id":   "v_initial",
+            "timestamp":    "2026-01-01T00:00:00",
+            "display_date": "Initial model (synthetic baseline)",
+            "mode":         "synthetic",
+            "rows":         0,
+            "metrics":      _deployed_metrics(_TUNED_CSV),
+            "is_active":    False,
+        })
+    _set_active_version("v_initial")
 
 
 @router.get("/history")
@@ -155,110 +158,63 @@ def get_history():
 
 def _run_training(job_id: str, df: pd.DataFrame):
     job = _jobs[job_id]
-    version_dir = None
-    tmp_model   = None
-    tmp_csv     = None
     try:
-        VERSIONS_DIR.mkdir(exist_ok=True)
+        # Train in a temporary folder. The live model changes only when an admin deploys the new version.
+        with tempfile.TemporaryDirectory(prefix="ccmatch_") as tmp:
+            work_dir = Path(tmp)
+            df.to_csv(str(work_dir / "client_counselor_dataset.csv"), index=False)
+            env = {**os.environ, "ML_WORK_DIR": tmp, "PYTHONIOENCODING": "utf-8"}
 
-        job["progress"] = 0.05
-        old_metrics = _deployed_metrics(_TUNED_CSV)
-        if _BEST_MODEL.exists():
-            with tempfile.NamedTemporaryFile(suffix=".pkl", delete=False) as f:
-                tmp_model = Path(f.name)
-            shutil.copy2(str(_BEST_MODEL), str(tmp_model))
-        if _TUNED_CSV.exists():
-            with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as f:
-                tmp_csv = Path(f.name)
-            shutil.copy2(str(_TUNED_CSV), str(tmp_csv))
+            steps = [
+                ("trainmodels.py", "Step 1 / 2 — Training models (trainmodels.py)", 0.15),
+                ("tunemodels.py", "Step 2 / 2 — Tuning hyperparameters (tunemodels.py)", 0.55),
+            ]
+            output_parts = []
+            for script, label, progress in steps:
+                job["step"]     = label
+                job["progress"] = progress
+                result = subprocess.run(
+                    [sys.executable, str(ML_DIR / script)],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace",
+                    cwd=str(BASE_DIR), env=env,
+                )
+                output_parts.append(f"=== {script} ===\n{result.stdout}")
+                if result.returncode != 0:
+                    raise RuntimeError(f"{script} failed:\n{result.stderr}")
 
-        version_id  = "v_" + datetime.now().strftime("%Y%m%d_%H%M%S")
-        version_dir = VERSIONS_DIR / version_id
-        version_dir.mkdir(exist_ok=True)
+            job["step"]     = "Saving version artifacts..."
+            job["progress"] = 0.90
+            version_id  = "v_" + datetime.now().strftime("%Y%m%d_%H%M%S")
+            version_dir = VERSIONS_DIR / version_id
+            version_dir.mkdir(parents=True)
+            shutil.copy2(str(work_dir / "ensemble_soft.pkl"), str(version_dir))
+            for name in ("tuned_result.csv", "train_result.csv"):
+                shutil.copy2(str(work_dir / "artifacts" / name), str(version_dir))
 
-        row_count = len(df)
-        df.to_csv(str(_DATASET_CSV), index=False)
-
-        scripts        = [ML_DIR / "trainmodels.py", ML_DIR / "tunemodels.py"]
-        labels         = [
-            "Step 1 / 2 — Training models (trainmodels.py)",
-            "Step 2 / 2 — Tuning hyperparameters (tunemodels.py)",
-        ]
-        progress_start = [0.15, 0.55]
-        progress_after = [0.55, 0.85]
-        output_parts = []
-
-        for idx, (script, label) in enumerate(zip(scripts, labels)):
-            if not script.exists():
-                shutil.rmtree(str(version_dir), ignore_errors=True)
-                job["status"] = "error"
-                job["error"]  = f"{script.name} not found."
-                return
-
-            job["step"]     = label
-            job["progress"] = progress_start[idx]
-
-            result = subprocess.run(
-                [sys.executable, str(script)],
-                capture_output=True, text=True, cwd=str(BASE_DIR),
-            )
-            output_parts.append(f"=== {script.name} ===\n{result.stdout}")
-
-            if result.returncode != 0:
-                shutil.rmtree(str(version_dir), ignore_errors=True)
-                job["status"] = "error"
-                job["error"]  = f"{script.name} failed:\n{result.stderr}"
-                return
-
-            job["progress"] = progress_after[idx]
-
-        job["step"]     = "Saving version artifacts..."
-        job["progress"] = 0.90
-        new_metrics = _deployed_metrics(_TUNED_CSV)
-        shutil.copy2(str(_BEST_MODEL), str(version_dir / "ensemble_soft.pkl"))
-        shutil.copy2(str(_TUNED_CSV), str(version_dir / "tuned_result.csv"))
-
-        # restore originals; new version is deployed only when admin chooses
-        if tmp_model:
-            shutil.copy2(str(tmp_model), str(_BEST_MODEL))
-            tmp_model.unlink(missing_ok=True)
-        if tmp_csv:
-            shutil.copy2(str(tmp_csv), str(_TUNED_CSV))
-            tmp_csv.unlink(missing_ok=True)
-
-        meta = {
+        new_metrics = _deployed_metrics(version_dir / "tuned_result.csv")
+        _save_meta(version_dir, {
             "version_id":   version_id,
             "timestamp":    datetime.now().isoformat(),
             "display_date": datetime.now().strftime("%d %b %Y, %H:%M"),
             "mode":         "uploaded",
-            "rows":         row_count,
+            "rows":         len(df),
             "metrics":      new_metrics,
             "is_active":    False,
-        }
-        _save_meta(version_dir, meta)
-
-        job["status"]   = "done"
+        })
         job["step"]     = "Complete"
         job["progress"] = 1.0
         job["result"]   = {
             "version_id":  version_id,
             "message":     "Training complete. Review metrics and deploy when ready.",
             "output":      "\n".join(output_parts),
-            "old_metrics": old_metrics,
+            "old_metrics": _deployed_metrics(_TUNED_CSV),
             "new_metrics": new_metrics,
-            "rows":        row_count,
+            "rows":        len(df),
         }
+        job["status"]   = "done"
     except Exception as e:
-        if version_dir and version_dir.exists():
-            shutil.rmtree(str(version_dir), ignore_errors=True)
-        if tmp_model and tmp_model.exists():
-            shutil.copy2(str(tmp_model), str(_BEST_MODEL))
-            tmp_model.unlink(missing_ok=True)
-        if tmp_csv and tmp_csv.exists():
-            shutil.copy2(str(tmp_csv), str(_TUNED_CSV))
-            tmp_csv.unlink(missing_ok=True)
+        job["error"]  = str(e)
         job["status"] = "error"
-        job["error"] = str(e)
 
 
 @router.post("/retrain")
@@ -286,6 +242,9 @@ def retrain_model(file: UploadFile = File(...)):
     if df.empty:
         raise HTTPException(status_code=400, detail="The uploaded dataset has no rows.")
 
+    if any(job["status"] == "running" for job in _jobs.values()):
+        raise HTTPException(status_code=409, detail="A training job is already running. Please wait for it to finish.")
+
     job_id = uuid.uuid4().hex[:12]
     _jobs[job_id] = {"status": "running", "step": "Initialising...", "progress": 0.0, "result": None, "error": None}
     threading.Thread(target=_run_training, args=(job_id, df), daemon=True).start()
@@ -299,20 +258,29 @@ def retrain_status(job_id: str):
     return _jobs[job_id]
 
 
+def _version_dir(version_id: str) -> Path:
+    # Only real version names, so a request can never point at another folder
+    version_dir = VERSIONS_DIR / version_id
+    if not re.fullmatch(r"v_(initial|\d{8}_\d{6})", version_id) or not version_dir.exists():
+        raise HTTPException(status_code=404, detail=f"Version {version_id} not found.")
+    return version_dir
+
+
 # ── POST /deploy/{version_id} ─────────────────────────────────────────────────
 
 @router.post("/deploy/{version_id}")
 def deploy_version(version_id: str):
-    version_dir = VERSIONS_DIR / version_id
-    if not version_dir.exists():
-        raise HTTPException(status_code=404, detail=f"Version {version_id} not found.")
+    _ensure_initial_version()
+    version_dir = _version_dir(version_id)
     pkl = version_dir / "ensemble_soft.pkl"
-    csv = version_dir / "tuned_result.csv"
     if not pkl.exists():
         raise HTTPException(status_code=404, detail="ensemble_soft.pkl not found in this version.")
     shutil.copy2(str(pkl), str(_BEST_MODEL))
-    if csv.exists():
-        shutil.copy2(str(csv), str(_TUNED_CSV))
+    for target in (_TUNED_CSV, _TRAIN_CSV):
+        source = version_dir / target.name
+        if source.exists():
+            shutil.copy2(str(source), str(target))
+    ml.reload_model()
     _set_active_version(version_id)
     return {"message": f"Version {version_id} is now the active model."}
 
@@ -323,9 +291,7 @@ def deploy_version(version_id: str):
 def delete_version(version_id: str):
     if version_id == "v_initial":
         raise HTTPException(status_code=400, detail="Cannot delete the initial baseline version.")
-    version_dir = VERSIONS_DIR / version_id
-    if not version_dir.exists():
-        raise HTTPException(status_code=404, detail=f"Version {version_id} not found.")
+    version_dir = _version_dir(version_id)
     if version_id == _get_active_version():
         raise HTTPException(status_code=400, detail="Cannot delete the currently active version.")
     shutil.rmtree(str(version_dir))

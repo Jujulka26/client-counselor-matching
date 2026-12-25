@@ -21,7 +21,9 @@ from lightgbm import LGBMClassifier
 from catboost import CatBoostClassifier
 
 BASE_DIR = Path(__file__).parent
-ART_DIR  = BASE_DIR / "artifacts"
+# The admin page retrains in its own folder, so the live model and data stay untouched
+WORK_DIR = Path(os.environ.get("ML_WORK_DIR", BASE_DIR))
+ART_DIR  = WORK_DIR / "artifacts"
 ART_DIR.mkdir(exist_ok=True)
 sys.path.insert(0, str(BASE_DIR))
 from features import ISSUE_SIMILARITY, MODALITY_ISSUE_FIT, FEATURE_ORDER
@@ -59,7 +61,7 @@ def evaluate(pipeline, X_t, y_t):
 
 
 print("Loading dataset...")
-df_raw = pd.read_csv(BASE_DIR / "client_counselor_dataset.csv")
+df_raw = pd.read_csv(WORK_DIR / "client_counselor_dataset.csv")
 X = engineer_features(df_raw)
 y = df_raw["match_success"].values
 
@@ -150,7 +152,7 @@ scores_ensemble = {
 }
 print(f"  Soft Vote Ensemble : {scores_ensemble}")
 
-joblib.dump({"lgbm": tuned_lgbm, "cat": tuned_cat}, BASE_DIR / "ensemble_soft.pkl")
+joblib.dump({"lgbm": tuned_lgbm, "cat": tuned_cat}, WORK_DIR / "ensemble_soft.pkl")
 print("  Saved: ensemble_soft.pkl")
 
 # ── Save results CSV ───────────────────────────────────────────────────────────
